@@ -9,11 +9,12 @@ enum AISettings {
     enum Provider: String, CaseIterable {
         case anthropic
         case openAICompatible
+        case deepSeek
 
         var kind: AiProviderKind {
             switch self {
             case .anthropic: .anthropic
-            case .openAICompatible: .openAiCompatible
+            case .openAICompatible, .deepSeek: .openAiCompatible
             }
         }
 
@@ -21,6 +22,7 @@ enum AISettings {
             switch self {
             case .anthropic: tr("ai.provider.anthropic")
             case .openAICompatible: tr("ai.provider.openai")
+            case .deepSeek: "DeepSeek"
             }
         }
 
@@ -29,21 +31,23 @@ enum AISettings {
             switch self {
             case .anthropic: ["claude-opus-5-5", "claude-sonnet-5-5"]
             case .openAICompatible: []
+            case .deepSeek: ["deepseek-flash", "deepseek-v4-pro"]
             }
         }
 
         var defaultModel: String {
-            switch self {
-            case .anthropic: "claude-opus-5-5"
-            case .openAICompatible: ""
-            }
+            suggestedModels.first ?? ""
+        }
+
+        var defaultBaseURL: String {
+            self == .deepSeek ? "https://api.deepseek.com" : defaultAiBaseUrl(kind: kind)
         }
 
         /// Claude 的思考内容也计入输出上限，需要留足空间。
         var defaultMaxTokens: Int {
             switch self {
             case .anthropic: 32_000
-            case .openAICompatible: 8_192
+            case .openAICompatible, .deepSeek: 8_192
             }
         }
     }
@@ -86,7 +90,7 @@ enum AISettings {
 
     static func baseURL(_ provider: Provider) -> String {
         let value = defaults.string(forKey: key(provider, "baseURL")) ?? ""
-        return value.isEmpty ? defaultAiBaseUrl(kind: provider.kind) : value
+        return value.isEmpty ? provider.defaultBaseURL : value
     }
 
     static func setBaseURL(_ provider: Provider, _ value: String) {
@@ -121,9 +125,13 @@ enum AISettings {
     }
 
     /// OpenAI 兼容模型是否支持工具调用；不支持时退化为单次调用。
-    static var supportsTools: Bool {
-        get { defaults.object(forKey: "ai.openAICompatible.tools") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "ai.openAICompatible.tools"); post() }
+    static func supportsTools(_ provider: Provider) -> Bool {
+        defaults.object(forKey: key(provider, "tools")) as? Bool ?? true
+    }
+
+    static func setSupportsTools(_ provider: Provider, _ value: Bool) {
+        defaults.set(value, forKey: key(provider, "tools"))
+        post()
     }
 
     /// 代码评审走 HTTP 模型服务还是本机 CLI。
@@ -159,6 +167,11 @@ enum AISettings {
     static var language: Language {
         get { defaults.string(forKey: "ai.language").flatMap(Language.init) ?? .auto }
         set { defaults.set(newValue.rawValue, forKey: "ai.language"); post() }
+    }
+
+    static var commitMessagePrompt: String {
+        get { defaults.string(forKey: "ai.commitMessagePrompt") ?? "" }
+        set { defaults.set(newValue, forKey: "ai.commitMessagePrompt"); post() }
     }
 
     static var sensitivePatterns: [String] {
@@ -208,7 +221,7 @@ enum AISettings {
             baseUrl: baseURL(provider),
             model: model(provider),
             maxTokens: UInt32(clamping: maxTokens(provider)),
-            supportsTools: provider == .anthropic || supportsTools,
+            supportsTools: provider == .anthropic || supportsTools(provider),
             effort: provider == .anthropic ? (effort ?? self.effort) : nil
         )
     }

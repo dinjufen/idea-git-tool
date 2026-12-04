@@ -15,6 +15,7 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
     private let testButton = NSButton(title: tr("ai.settings.test"), target: nil, action: nil)
     private let testStatus = NSTextField.label("", font: Theme.smallFont, color: Theme.secondaryText)
     private let languagePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let commitPromptView = NSTextView()
     private let patternsView = NSTextView()
     private let grid = NSGridView()
     private var effortRow: NSGridRow?
@@ -139,19 +140,26 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
         languagePopup.target = self
         languagePopup.action = #selector(languageChanged)
 
-        patternsView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        patternsView.isRichText = false
-        patternsView.isAutomaticQuoteSubstitutionEnabled = false
-        patternsView.isAutomaticDashSubstitutionEnabled = false
-        patternsView.delegate = self
-        patternsView.textContainerInset = NSSize(width: 4, height: 4)
-        patternsView.autoresizingMask = [.width]
-        let patternsScroll = NSScrollView()
-        patternsScroll.documentView = patternsView
-        patternsScroll.hasVerticalScroller = true
-        patternsScroll.borderType = .bezelBorder
-        patternsScroll.translatesAutoresizingMaskIntoConstraints = false
-        patternsScroll.heightAnchor.constraint(equalToConstant: 110).isActive = true
+        func editor(_ textView: NSTextView, height: CGFloat) -> NSScrollView {
+            textView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+            textView.isRichText = false
+            textView.isAutomaticQuoteSubstitutionEnabled = false
+            textView.isAutomaticDashSubstitutionEnabled = false
+            textView.delegate = self
+            textView.textContainerInset = NSSize(width: 4, height: 4)
+            textView.autoresizingMask = [.width]
+            let scroll = NSScrollView()
+            scroll.documentView = textView
+            scroll.hasVerticalScroller = true
+            scroll.borderType = .bezelBorder
+            scroll.translatesAutoresizingMaskIntoConstraints = false
+            scroll.heightAnchor.constraint(equalToConstant: height).isActive = true
+            return scroll
+        }
+        let commitPromptScroll = editor(commitPromptView, height: 60)
+        commitPromptView.setAccessibilityLabel(tr("ai.settings.commitPrompt"))
+        commitPromptView.toolTip = tr("ai.settings.commitPrompt.hint")
+        let patternsScroll = editor(patternsView, height: 110)
         let resetPatterns = NSButton(title: tr("ai.settings.patterns.reset"), target: self, action: #selector(resetPatterns))
         resetPatterns.bezelStyle = .push
         resetPatterns.controlSize = .small
@@ -200,6 +208,7 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
             [NSGridCell.emptyContentView, writeCheckbox],
             [NSGridCell.emptyContentView, writeHint],
             [label("ai.settings.language"), languagePopup],
+            [label("ai.settings.commitPrompt"), commitPromptScroll],
             [label("ai.settings.patterns"), patternsColumn],
             [NSGridCell.emptyContentView, rulesHint],
         ]
@@ -209,14 +218,18 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
         grid.column(at: 0).xPlacement = .trailing
         grid.column(at: 1).width = 450
         grid.rowAlignment = .firstBaseline
-        // 0 backend; 1-9 HTTP; 10-14 CLI; 15 language; 16 patterns; 17 rules
+        // 0 backend; 1-9 HTTP; 10-14 CLI; 15 language; 16 commit prompt; 17 patterns; 18 rules
         effortRow = grid.row(at: 5)
         toolsRow = grid.row(at: 6)
         httpRows = (1...9).map { grid.row(at: $0) }
         cliRows = (10...14).map { grid.row(at: $0) }
         grid.row(at: 9).bottomPadding = 8
-        grid.row(at: 16).rowAlignment = .none
-        grid.cell(atColumnIndex: 0, rowIndex: 16).yPlacement = .top
+        for index in 16...17 {
+            grid.row(at: index).rowAlignment = .none
+            grid.cell(atColumnIndex: 0, rowIndex: index).yPlacement = .top
+        }
+        grid.cell(for: commitPromptScroll)?.xPlacement = .leading
+        commitPromptScroll.widthAnchor.constraint(equalTo: patternsScroll.widthAnchor).isActive = true
         for field in [keyField, baseURLField, maxTokensField, cliPathField] as [NSView] {
             field.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
         }
@@ -246,6 +259,7 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
         loadCliSettings()
         applyBackendVisibility()
         languagePopup.selectItem(at: AISettings.Language.allCases.firstIndex(of: AISettings.language) ?? 0)
+        commitPromptView.string = AISettings.commitMessagePrompt
         patternsView.string = AISettings.sensitivePatterns.joined(separator: "\n")
     }
 
@@ -255,16 +269,16 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
         applyKeyPresence(AISettings.hasStoredKey(provider))
         refreshKeyPresence(provider)
         baseURLField.stringValue = AISettings.baseURL(provider)
-        baseURLField.placeholderString = defaultAiBaseUrl(kind: provider.kind)
+        baseURLField.placeholderString = provider.defaultBaseURL
         modelBox.removeAllItems()
         modelBox.addItems(withObjectValues: provider.suggestedModels)
         modelBox.stringValue = AISettings.model(provider)
-        modelBox.placeholderString = provider == .anthropic ? "claude-opus-5-5" : tr("ai.settings.model.placeholder")
+        modelBox.placeholderString = provider.suggestedModels.first ?? tr("ai.settings.model.placeholder")
         effortPopup.selectItem(withTitle: AISettings.effort)
         maxTokensField.integerValue = AISettings.maxTokens(provider)
-        toolsCheckbox.state = AISettings.supportsTools ? .on : .off
+        toolsCheckbox.state = AISettings.supportsTools(provider) ? .on : .off
         effortRow?.isHidden = provider != .anthropic
-        toolsRow?.isHidden = provider != .openAICompatible
+        toolsRow?.isHidden = provider.kind != .openAiCompatible
         testStatus.stringValue = ""
         if !AISettings.reviewUsesCli { refitPane() }
     }
@@ -281,28 +295,28 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
         presenceTask = Task.detached { [weak self] in
             let present = Keychain.probeContains(account)
             guard !Task.isCancelled else { return }
-            await MainActor.run {
+            await MainActor.run { [weak self] in
                 guard let self else { return }
-                AISettings.recordStoredKey(provider, present: present)
+                let current = Keychain.cachedContains(account) ?? present
+                AISettings.recordStoredKey(provider, present: current)
                 guard self.provider == provider else { return }
-                self.applyKeyPresence(present)
+                self.applyKeyPresence(current)
             }
         }
     }
 
     /// 输入框尚未结束编辑时（例如直接点击“测试连接”）也写入设置。
-    private func commitFields() {
-
-        let provider = self.provider
+    @discardableResult
+    private func commitFields() -> Bool {
+        let provider = AISettings.provider
         let key = keyField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let saved = key.isEmpty || AISettings.setAPIKey(provider, key)
         if !key.isEmpty {
-            if AISettings.setAPIKey(provider, key) {
+            if saved {
                 keyField.stringValue = ""
-                keyField.placeholderString = tr("ai.settings.key.saved")
-                deleteKeyButton.isEnabled = true
+                applyKeyPresence(true)
             } else {
-                testStatus.stringValue = tr("ai.settings.key.saveFailed")
-                testStatus.textColor = Theme.FileStatus.conflict
+                showTestResult(tr("ai.settings.key.saveFailed"), ok: false)
             }
         }
         if baseURLField.stringValue != AISettings.baseURL(provider) {
@@ -317,6 +331,7 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
         if cliPathField.stringValue != AISettings.cliExecutable {
             AISettings.cliExecutable = cliPathField.stringValue
         }
+        return saved
     }
 
     private func savePatterns() {
@@ -330,18 +345,25 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
     // MARK: - 动作
 
     @objc private func providerChanged() {
+        guard commitFields() else {
+            providerPopup.selectItem(withTitle: AISettings.provider.title)
+            return
+        }
         AISettings.provider = provider
         loadProvider()
     }
 
     @objc private func deleteKey() {
-        AISettings.setAPIKey(provider, nil)
+        guard AISettings.setAPIKey(provider, nil) else {
+            showTestResult(tr("ai.settings.key.deleteFailed"), ok: false)
+            return
+        }
         loadProvider()
     }
 
     @objc private func modelChanged() { commitFields() }
     @objc private func effortChanged() { AISettings.effort = effortPopup.titleOfSelectedItem ?? "high" }
-    @objc private func toolsChanged() { AISettings.supportsTools = toolsCheckbox.state == .on }
+    @objc private func toolsChanged() { AISettings.setSupportsTools(provider, toolsCheckbox.state == .on) }
 
     @objc private func backendChanged() {
         commitFields()
@@ -378,7 +400,7 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
         detectTask = Task.detached { [weak self] in
             let clis = detectAiClis()
             guard !Task.isCancelled else { return }
-            await MainActor.run {
+            await MainActor.run { [weak self] in
                 guard let self, generation == self.detectGeneration else { return }
                 Self.cachedDetectedClis = clis
                 self.cliRefreshButton.isEnabled = true
@@ -436,7 +458,7 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
         cliRows.forEach { $0.isHidden = !cli }
         if !cli {
             effortRow?.isHidden = provider != .anthropic
-            toolsRow?.isHidden = provider != .openAICompatible
+            toolsRow?.isHidden = provider.kind != .openAiCompatible
         }
         // Hidden rows collapse; size the pane from the grid so a currently
         // tall window does not lock preferredContentSize to the old frame.
@@ -464,7 +486,7 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
         resolveTask = Task.detached { [weak self] in
             let result = Result { try resolveAiCli(id: id, executable: executable) }
             guard !Task.isCancelled else { return }
-            await MainActor.run {
+            await MainActor.run { [weak self] in
                 guard let self, generation == self.resolveGeneration else { return }
                 switch result {
                 case let .success(cli):
@@ -491,15 +513,18 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
     }
 
 
+    private func requestKey(allowKeylessLocal: Bool) -> String? {
+        guard commitFields() else { return nil }
+        if let key = AISettings.apiKey(provider), !key.isEmpty { return key }
+        if allowKeylessLocal && AISettings.isLocal(AISettings.baseURL(provider)) { return "" }
+        showTestResult(tr("ai.settings.key.required"), ok: false)
+        return nil
+    }
+
     @objc private func queryModels() {
-        commitFields()
+        guard let key = requestKey(allowKeylessLocal: false) else { return }
         let provider = self.provider
-        let key = AISettings.apiKey(provider) ?? ""
         let baseURL = AISettings.baseURL(provider)
-        guard !key.isEmpty else {
-            showTestResult(tr("ai.error.auth", "API Key required"), ok: false)
-            return
-        }
         queryModelsButton.isEnabled = false
         testStatus.textColor = Theme.secondaryText
         testStatus.stringValue = tr("ai.settings.queryModels.running")
@@ -509,6 +534,7 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
                 Result { try listAiModels(kind: provider.kind, baseUrl: baseURL, apiKey: key) }
             }.value
             self.queryModelsButton.isEnabled = true
+            guard self.provider == provider else { return }
             switch result {
             case .success(let models):
                 self.applyQueriedModels(models, provider: provider)
@@ -545,11 +571,10 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
     }
 
     @objc private func testConnection() {
-        commitFields()
+        guard let key = requestKey(allowKeylessLocal: true) else { return }
         testTask?.cancel()
         let provider = self.provider
         let config = AISettings.config(provider, effort: "low")
-        let key = AISettings.apiKey(provider) ?? ""
         guard !config.model.isEmpty else {
             showTestResult(tr("ai.error.noModel"), ok: false)
             return
@@ -560,6 +585,7 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
         testTask = Task {
             let result = await Task.detached { Result { try testAiConnection(config: config, apiKey: key) } }.value
             self.testButton.isEnabled = true
+            guard self.provider == provider else { return }
             switch result {
             case .success:
                 self.showTestResult(tr("ai.settings.test.ok", config.model), ok: true)
@@ -579,5 +605,11 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
 
     func controlTextDidEndEditing(_ obj: Notification) { commitFields() }
 
-    func textDidChange(_ notification: Notification) { savePatterns() }
+    func textDidChange(_ notification: Notification) {
+        if notification.object as? NSTextView === commitPromptView {
+            AISettings.commitMessagePrompt = commitPromptView.string
+        } else {
+            savePatterns()
+        }
+    }
 }

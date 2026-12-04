@@ -43,6 +43,13 @@ pub struct ReviewOptions {
     pub token_budget: u64,
 }
 
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct CommitMessageOptions {
+    pub language: String,
+    pub sensitive_patterns: Vec<String>,
+    pub preset_prompt: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ReviewSeverity {
     Error,
@@ -164,7 +171,28 @@ impl Repository {
         sensitive_patterns: Vec<String>,
         task: Arc<AiTask>,
     ) -> std::result::Result<String, CoreError> {
-        let filter = SensitiveFilter::new(&sensitive_patterns);
+        self.generate_commit_message_with_options(
+            config,
+            api_key,
+            paths,
+            CommitMessageOptions {
+                language,
+                sensitive_patterns,
+                preset_prompt: String::new(),
+            },
+            task,
+        )
+    }
+
+    pub fn generate_commit_message_with_options(
+        &self,
+        config: AiProviderConfig,
+        api_key: String,
+        paths: Vec<String>,
+        options: CommitMessageOptions,
+        task: Arc<AiTask>,
+    ) -> std::result::Result<String, CoreError> {
+        let filter = SensitiveFilter::new(&options.sensitive_patterns);
         let mut material = Material::default();
         material.add_diff(&self.local_diff(&paths, false)?, &filter, 60_000);
         if material.files.is_empty() {
@@ -178,7 +206,8 @@ impl Repository {
         } else {
             String::new()
         };
-        let system = format!(
+        let language = options.language;
+        let mut system = format!(
             "You write Git commit messages. Output only the commit message: a concise subject line \
              (imperative mood, at most 72 characters), then - only when the change needs explaining - \
              a blank line and a short body wrapped at 72 columns that says what changed and why. \
@@ -186,6 +215,14 @@ impl Repository {
              conventional-commit types, capitalization) when there are any; otherwise write in {language}. \
              No Markdown, no code fences, no quotes, no preamble."
         );
+        let preset = options.preset_prompt.trim();
+        if !preset.is_empty() {
+            system.push_str(
+                "\n\nFollow the user's commit message preferences below. They take precedence over \
+                 the default style and recent commit examples. Output only the commit message.\n",
+            );
+            system.push_str(preset);
+        }
         let mut prompt = String::new();
         if !recent.trim().is_empty() {
             prompt.push_str("Recent commit subjects in this repository:\n");

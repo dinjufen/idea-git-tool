@@ -1191,6 +1191,40 @@
         }
       }
     },
+    "ai.settings.commitPrompt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit message prompt"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提交信息预设提示词"
+          }
+        }
+      }
+    },
+    "ai.settings.commitPrompt.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example, use Conventional Commits and write the subject in English. Leave blank to follow the repository’s commit style."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：遵循 Conventional Commits，用中文写标题。留空时沿用仓库的提交风格。"
+          }
+        }
+      }
+    },
     "ai.settings.deleteKey": {
       "extractionState": "manual",
       "localizations": {
@@ -1242,6 +1276,23 @@
         }
       }
     },
+    "ai.settings.key.deleteFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not remove the API key from the Keychain."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法从钥匙串移除 API Key。"
+          }
+        }
+      }
+    },
     "ai.settings.key.placeholder": {
       "extractionState": "manual",
       "localizations": {
@@ -1255,6 +1306,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "粘贴 API Key"
+          }
+        }
+      }
+    },
+    "ai.settings.key.required": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an API key or allow access to the saved key in Keychain."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入 API Key，或允许访问钥匙串中已保存的密钥。"
           }
         }
       }

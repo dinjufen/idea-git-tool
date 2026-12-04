@@ -11,9 +11,9 @@ use std::time::Duration;
 
 use common::*;
 use gitdeck_core::{
-    AiProviderConfig, AiProviderKind, AiTask, CoreError, ReviewEvent, ReviewListener,
-    ReviewOptions, ReviewResult, ReviewScope, ReviewSeverity, default_sensitive_patterns,
-    list_ai_models, test_ai_connection,
+    AiProviderConfig, AiProviderKind, AiTask, CommitMessageOptions, CoreError, ReviewEvent,
+    ReviewListener, ReviewOptions, ReviewResult, ReviewScope, ReviewSeverity,
+    default_sensitive_patterns, list_ai_models, test_ai_connection,
 };
 use serde_json::{Value, json};
 
@@ -465,6 +465,61 @@ fn generates_commit_message_from_selected_changes() {
     assert!(!prompt.contains("unrelated"), "only selected files");
     assert!(!prompt.contains("super-secret-value"));
     assert!(prompt.contains("not shown for privacy: .env"));
+}
+
+#[test]
+fn commit_prompt_overrides_style_and_blank_preserves_defaults() {
+    let dir = tempfile::tempdir().unwrap();
+    repo_with_changes(dir.path());
+    let reply = openai_chunks(&[
+        json!({"choices": [{"delta": {"content": "fix: correct addition"}, "finish_reason": "stop"}]}),
+    ]);
+    let (url, requests) = mock_server(vec![reply; 3]);
+    let repo = open(dir.path());
+    let mut cfg = config(AiProviderKind::OpenAiCompatible, &url, true);
+    cfg.model = "deepseek-flash".into();
+    let paths = vec!["src/lib.rs".to_owned(), ".env".to_owned()];
+    repo.generate_commit_message(
+        cfg.clone(),
+        "k".into(),
+        paths.clone(),
+        "English".into(),
+        default_sensitive_patterns(),
+        AiTask::new(),
+    )
+    .unwrap();
+    let preset = "遵循 Conventional Commits。\n用中文写标题。";
+    for input in ["  \n", preset] {
+        repo.generate_commit_message_with_options(
+            cfg.clone(),
+            "k".into(),
+            paths.clone(),
+            CommitMessageOptions {
+                language: "English".into(),
+                sensitive_patterns: default_sensitive_patterns(),
+                preset_prompt: input.into(),
+            },
+            AiTask::new(),
+        )
+        .unwrap();
+    }
+    let requests = requests.lock().unwrap();
+    let original = &requests[0].body["messages"];
+    assert_eq!(&requests[1].body["messages"], original);
+    let custom = &requests[2];
+    assert!(custom.headers.starts_with("post /chat/completions "));
+    assert!(custom.headers.contains("authorization: bearer k"));
+    assert_eq!(custom.body["model"], "deepseek-flash");
+    let messages = &custom.body["messages"];
+    assert_eq!(messages[0]["role"], "system");
+    assert!(messages[0]["content"].as_str().unwrap().ends_with(preset));
+    assert_eq!(messages[1], original[1]);
+    assert!(
+        !messages[1]["content"]
+            .as_str()
+            .unwrap()
+            .contains("super-secret-value")
+    );
 }
 
 #[test]
