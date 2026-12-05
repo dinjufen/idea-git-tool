@@ -43,6 +43,19 @@ pub struct ReviewOptions {
     pub token_budget: u64,
 }
 
+const DEFAULT_COMMIT_MESSAGE_PROMPT: &str = "You write Git commit messages. Output only the commit message: a concise subject line \
+    (imperative mood, at most 72 characters), then - only when the change needs explaining - \
+    a blank line and a short body wrapped at 72 columns that says what changed and why. \
+    Match the style of the repository's recent commit messages (language, prefixes such as \
+    conventional-commit types, capitalization) when there are any; otherwise write in {language}. \
+    No Markdown, no code fences, no quotes, no preamble.";
+
+/// 设置页可编辑的默认模板；生成提交信息时替换 {language}。
+#[uniffi::export]
+pub fn default_commit_message_prompt() -> String {
+    DEFAULT_COMMIT_MESSAGE_PROMPT.to_owned()
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct CommitMessageOptions {
     pub language: String,
@@ -206,23 +219,13 @@ impl Repository {
         } else {
             String::new()
         };
-        let language = options.language;
-        let mut system = format!(
-            "You write Git commit messages. Output only the commit message: a concise subject line \
-             (imperative mood, at most 72 characters), then - only when the change needs explaining - \
-             a blank line and a short body wrapped at 72 columns that says what changed and why. \
-             Match the style of the repository's recent commit messages (language, prefixes such as \
-             conventional-commit types, capitalization) when there are any; otherwise write in {language}. \
-             No Markdown, no code fences, no quotes, no preamble."
-        );
         let preset = options.preset_prompt.trim();
-        if !preset.is_empty() {
-            system.push_str(
-                "\n\nFollow the user's commit message preferences below. They take precedence over \
-                 the default style and recent commit examples. Output only the commit message.\n",
-            );
-            system.push_str(preset);
-        }
+        let template = if preset.is_empty() {
+            DEFAULT_COMMIT_MESSAGE_PROMPT
+        } else {
+            preset
+        };
+        let system = template.replace("{language}", &options.language);
         let mut prompt = String::new();
         if !recent.trim().is_empty() {
             prompt.push_str("Recent commit subjects in this repository:\n");

@@ -30,6 +30,10 @@ A cross-platform native Git client modeled on the Git tooling in JetBrains IDEA.
 | AI | Review local changes, existing commits or branch differences, and generate commit messages; Anthropic and OpenAI-compatible APIs (including local Ollama / LM Studio), or a locally installed, invocable Agent CLI (Claude Code, Codex, Grok, Pi, Gemini CLI, GitHub Copilot, Oh My Pi, Antigravity, Hermes, Cursor Agent, Kiro, Qwen Code) after you have signed in to that CLI; Settings can list models and autofill the default max tokens; read-only agent, sensitive files excluded by default |
 | Other | English and Simplified Chinese UI (Chinese terms follow IDEA's official language pack), light and dark themes |
 
+In macOS Settings → AI Review, select HTTP API and enter your DeepSeek API key and model (for example, `deepseek-flash`). Use `https://api.deepseek.com` with OpenAI-compatible or `https://api.deepseek.com/anthropic` with Anthropic-compatible.
+
+The commit message prompt field shows the full template you can edit. The app replaces `{language}` with the selected review language. Clear the field to restore the built-in template.
+
 ## Screenshots
 
 The screenshots below are from the Windows app.

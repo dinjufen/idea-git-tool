@@ -25,7 +25,8 @@ pub use models::{
 };
 pub use review::{
     CommitMessageOptions, ReviewEvent, ReviewFinding, ReviewListener, ReviewOptions, ReviewResult,
-    ReviewScope, ReviewSeverity, ReviewSuggestion, apply_review_suggestion, test_ai_connection,
+    ReviewScope, ReviewSeverity, ReviewSuggestion, apply_review_suggestion,
+    default_commit_message_prompt, test_ai_connection,
 };
 
 use crate::error::{CoreError, Result};

@@ -9,12 +9,11 @@ enum AISettings {
     enum Provider: String, CaseIterable {
         case anthropic
         case openAICompatible
-        case deepSeek
 
         var kind: AiProviderKind {
             switch self {
             case .anthropic: .anthropic
-            case .openAICompatible, .deepSeek: .openAiCompatible
+            case .openAICompatible: .openAiCompatible
             }
         }
 
@@ -22,7 +21,6 @@ enum AISettings {
             switch self {
             case .anthropic: tr("ai.provider.anthropic")
             case .openAICompatible: tr("ai.provider.openai")
-            case .deepSeek: "DeepSeek"
             }
         }
 
@@ -31,7 +29,6 @@ enum AISettings {
             switch self {
             case .anthropic: ["claude-opus-5-5", "claude-sonnet-5-5"]
             case .openAICompatible: []
-            case .deepSeek: ["deepseek-flash", "deepseek-v4-pro"]
             }
         }
 
@@ -40,14 +37,14 @@ enum AISettings {
         }
 
         var defaultBaseURL: String {
-            self == .deepSeek ? "https://api.deepseek.com" : defaultAiBaseUrl(kind: kind)
+            defaultAiBaseUrl(kind: kind)
         }
 
         /// Claude 的思考内容也计入输出上限，需要留足空间。
         var defaultMaxTokens: Int {
             switch self {
             case .anthropic: 32_000
-            case .openAICompatible, .deepSeek: 8_192
+            case .openAICompatible: 8_192
             }
         }
     }
@@ -79,9 +76,54 @@ enum AISettings {
 
     static let efforts = ["low", "medium", "high", "xhigh", "max"]
 
-    private static let defaults = UserDefaults.standard
+    private static let legacyAccount = "deepSeek"
+    private static let useLegacyAccount = "ai.openAICompatible.useLegacyAccount"
 
-    private static func key(_ provider: Provider, _ name: String) -> String { "ai.\(provider.rawValue).\(name)" }
+    private static let defaults: UserDefaults = {
+        let defaults = UserDefaults.standard
+        migrateLegacyProfile(in: defaults)
+        return defaults
+    }()
+
+    // 旧版可能同时保存了两套配置，保留各自的设置和钥匙串账户。
+    static func migrateLegacyProfile(in defaults: UserDefaults) {
+        let wasSelected = defaults.string(forKey: "ai.provider") == legacyAccount
+        guard wasSelected || defaults.object(forKey: useLegacyAccount) == nil else { return }
+        let prefix = "ai.\(legacyAccount)."
+        let fields = ["baseURL", "model", "maxTokens", "tools"]
+        guard wasSelected || defaults.bool(forKey: "ai.hasStoredKey.\(legacyAccount)")
+                || fields.contains(where: { defaults.object(forKey: prefix + $0) != nil }) else { return }
+        if (defaults.string(forKey: prefix + "baseURL") ?? "").isEmpty {
+            defaults.set("https://api.deepseek.com", forKey: prefix + "baseURL")
+        }
+        if defaults.object(forKey: prefix + "model") == nil {
+            defaults.set("deepseek-flash", forKey: prefix + "model")
+        }
+        defaults.set(wasSelected, forKey: useLegacyAccount)
+        if wasSelected {
+            defaults.set(Provider.openAICompatible.rawValue, forKey: "ai.provider")
+        }
+    }
+
+    static func account(_ provider: Provider) -> String {
+        if provider == .openAICompatible, defaults.bool(forKey: useLegacyAccount) { return legacyAccount }
+        return provider.rawValue
+    }
+
+    static func alternateBaseURL(_ provider: Provider) -> String? {
+        guard provider == .openAICompatible,
+              let previous = defaults.string(forKey: "ai.\(legacyAccount).baseURL") else { return nil }
+        if account(provider) != legacyAccount { return previous.isEmpty ? provider.defaultBaseURL : previous }
+        let url = defaults.string(forKey: "ai.\(provider.rawValue).baseURL") ?? ""
+        return url.isEmpty ? provider.defaultBaseURL : url
+    }
+
+    static func switchOpenAIAccount() {
+        defaults.set(!defaults.bool(forKey: useLegacyAccount), forKey: useLegacyAccount)
+        post()
+    }
+
+    private static func key(_ provider: Provider, _ name: String) -> String { "ai.\(account(provider)).\(name)" }
 
     static var provider: Provider {
         get { defaults.string(forKey: "ai.provider").flatMap(Provider.init) ?? .anthropic }
@@ -170,7 +212,10 @@ enum AISettings {
     }
 
     static var commitMessagePrompt: String {
-        get { defaults.string(forKey: "ai.commitMessagePrompt") ?? "" }
+        get {
+            let saved = defaults.string(forKey: "ai.commitMessagePrompt") ?? ""
+            return saved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? defaultCommitMessagePrompt() : saved
+        }
         set { defaults.set(newValue, forKey: "ai.commitMessagePrompt"); post() }
     }
 
@@ -186,12 +231,12 @@ enum AISettings {
     }
 
     static func apiKey(_ provider: Provider, allowPrompt: Bool = true) -> String? {
-        Keychain.read(provider.rawValue, allowPrompt: allowPrompt)
+        Keychain.read(account(provider), allowPrompt: allowPrompt)
     }
 
     /// 是否已有 Key：只读内存缓存和本地标记，不访问钥匙串，可在主线程调用。
     static func hasStoredKey(_ provider: Provider) -> Bool {
-        if let cached = Keychain.cachedContains(provider.rawValue) { return cached }
+        if let cached = Keychain.cachedContains(account(provider)) { return cached }
         return defaults.bool(forKey: storedKeyFlag(provider))
     }
 
@@ -202,7 +247,7 @@ enum AISettings {
     @discardableResult
     static func setAPIKey(_ provider: Provider, _ value: String?) -> Bool {
         let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let ok = Keychain.write(provider.rawValue, trimmed)
+        let ok = Keychain.write(account(provider), trimmed)
         if ok {
             let present = !(trimmed ?? "").isEmpty
             defaults.set(present, forKey: storedKeyFlag(provider))
@@ -212,7 +257,7 @@ enum AISettings {
     }
 
     private static func storedKeyFlag(_ provider: Provider) -> String {
-        "ai.hasStoredKey.\(provider.rawValue)"
+        "ai.hasStoredKey.\(account(provider))"
     }
 
     static func config(_ provider: Provider, effort: String? = nil) -> AiProviderConfig {

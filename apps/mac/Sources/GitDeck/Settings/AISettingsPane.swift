@@ -7,6 +7,7 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
     private let keyField = NSSecureTextField()
     private let deleteKeyButton = NSButton(title: tr("ai.settings.deleteKey"), target: nil, action: nil)
     private let baseURLField = NSTextField()
+    private let switchProfileButton = NSButton(title: tr("ai.settings.switchProfile"), target: nil, action: nil)
     private let modelBox = NSComboBox()
     private let effortPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let maxTokensField = NSTextField()
@@ -106,6 +107,11 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
         keyRow.spacing = 6
 
         baseURLField.delegate = self
+        switchProfileButton.target = self
+        switchProfileButton.action = #selector(switchProfile)
+        switchProfileButton.controlSize = .small
+        let baseURLRow = NSStackView(views: [baseURLField, switchProfileButton])
+        baseURLRow.spacing = 6
         modelBox.delegate = self
         modelBox.completes = true
         modelBox.numberOfVisibleItems = 6
@@ -195,7 +201,7 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
             [label("ai.settings.reviewBackend"), backendPopup],
             [label("ai.settings.provider"), providerPopup],
             [label("ai.settings.key"), keyRow],
-            [label("ai.settings.baseURL"), baseURLField],
+            [label("ai.settings.baseURL"), baseURLRow],
             [label("ai.settings.model"), modelRow],
             [label("ai.settings.effort"), effortPopup],
             [NSGridCell.emptyContentView, toolsCheckbox],
@@ -270,6 +276,9 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
         refreshKeyPresence(provider)
         baseURLField.stringValue = AISettings.baseURL(provider)
         baseURLField.placeholderString = provider.defaultBaseURL
+        let alternate = AISettings.alternateBaseURL(provider)
+        switchProfileButton.isHidden = alternate == nil
+        switchProfileButton.toolTip = alternate
         modelBox.removeAllItems()
         modelBox.addItems(withObjectValues: provider.suggestedModels)
         modelBox.stringValue = AISettings.model(provider)
@@ -291,15 +300,15 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
     /// 钥匙串探测可能耗时数秒，放到后台，避免卡住 tab 切换。
     private func refreshKeyPresence(_ provider: AISettings.Provider) {
         presenceTask?.cancel()
-        let account = provider.rawValue
+        let account = AISettings.account(provider)
         presenceTask = Task.detached { [weak self] in
             let present = Keychain.probeContains(account)
             guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 let current = Keychain.cachedContains(account) ?? present
+                guard AISettings.account(self.provider) == account else { return }
                 AISettings.recordStoredKey(provider, present: current)
-                guard self.provider == provider else { return }
                 self.applyKeyPresence(current)
             }
         }
@@ -350,6 +359,12 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
             return
         }
         AISettings.provider = provider
+        loadProvider()
+    }
+
+    @objc private func switchProfile() {
+        guard commitFields() else { return }
+        AISettings.switchOpenAIAccount()
         loadProvider()
     }
 
@@ -524,6 +539,7 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
     @objc private func queryModels() {
         guard let key = requestKey(allowKeylessLocal: false) else { return }
         let provider = self.provider
+        let account = AISettings.account(provider)
         let baseURL = AISettings.baseURL(provider)
         queryModelsButton.isEnabled = false
         testStatus.textColor = Theme.secondaryText
@@ -534,7 +550,7 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
                 Result { try listAiModels(kind: provider.kind, baseUrl: baseURL, apiKey: key) }
             }.value
             self.queryModelsButton.isEnabled = true
-            guard self.provider == provider else { return }
+            guard AISettings.account(self.provider) == account else { return }
             switch result {
             case .success(let models):
                 self.applyQueriedModels(models, provider: provider)
@@ -574,6 +590,7 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
         guard let key = requestKey(allowKeylessLocal: true) else { return }
         testTask?.cancel()
         let provider = self.provider
+        let account = AISettings.account(provider)
         let config = AISettings.config(provider, effort: "low")
         guard !config.model.isEmpty else {
             showTestResult(tr("ai.error.noModel"), ok: false)
@@ -585,7 +602,7 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
         testTask = Task {
             let result = await Task.detached { Result { try testAiConnection(config: config, apiKey: key) } }.value
             self.testButton.isEnabled = true
-            guard self.provider == provider else { return }
+            guard AISettings.account(self.provider) == account else { return }
             switch result {
             case .success:
                 self.showTestResult(tr("ai.settings.test.ok", config.model), ok: true)
@@ -604,6 +621,13 @@ final class AISettingsPane: NSViewController, NSComboBoxDelegate, NSTextViewDele
     // MARK: - 代理
 
     func controlTextDidEndEditing(_ obj: Notification) { commitFields() }
+
+    func textDidEndEditing(_ notification: Notification) {
+        if notification.object as? NSTextView === commitPromptView,
+           commitPromptView.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            commitPromptView.string = AISettings.commitMessagePrompt
+        }
+    }
 
     func textDidChange(_ notification: Notification) {
         if notification.object as? NSTextView === commitPromptView {

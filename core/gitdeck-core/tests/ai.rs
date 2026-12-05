@@ -13,7 +13,7 @@ use common::*;
 use gitdeck_core::{
     AiProviderConfig, AiProviderKind, AiTask, CommitMessageOptions, CoreError, ReviewEvent,
     ReviewListener, ReviewOptions, ReviewResult, ReviewScope, ReviewSeverity,
-    default_sensitive_patterns, list_ai_models, test_ai_connection,
+    default_commit_message_prompt, default_sensitive_patterns, list_ai_models, test_ai_connection,
 };
 use serde_json::{Value, json};
 
@@ -244,7 +244,7 @@ fn anthropic_agent_reviews_local_changes() {
     ]);
     let events = review(
         dir.path(),
-        config(AiProviderKind::Anthropic, &url, true),
+        config(AiProviderKind::Anthropic, &format!("{url}/anthropic"), true),
         ReviewScope::LocalChanges { paths: vec![] },
     );
 
@@ -278,6 +278,7 @@ fn anthropic_agent_reviews_local_changes() {
     let requests = requests.lock().unwrap();
     assert_eq!(requests.len(), 4);
     let first = &requests[0];
+    assert!(first.headers.starts_with("post /anthropic/v1/messages "));
     assert!(first.headers.contains("x-api-key: test-key"));
     assert!(first.headers.contains("anthropic-version: 2023-06-01"));
     // 非官方地址不发送仅官方 API 支持的字段。
@@ -474,7 +475,7 @@ fn commit_prompt_overrides_style_and_blank_preserves_defaults() {
     let reply = openai_chunks(&[
         json!({"choices": [{"delta": {"content": "fix: correct addition"}, "finish_reason": "stop"}]}),
     ]);
-    let (url, requests) = mock_server(vec![reply; 3]);
+    let (url, requests) = mock_server(vec![reply; 4]);
     let repo = open(dir.path());
     let mut cfg = config(AiProviderKind::OpenAiCompatible, &url, true);
     cfg.model = "deepseek-flash".into();
@@ -488,8 +489,9 @@ fn commit_prompt_overrides_style_and_blank_preserves_defaults() {
         AiTask::new(),
     )
     .unwrap();
-    let preset = "遵循 Conventional Commits。\n用中文写标题。";
-    for input in ["  \n", preset] {
+    let preset = "遵循 Conventional Commits。\n使用 {language} 写标题。";
+    let default_prompt = default_commit_message_prompt();
+    for input in ["  \n", &default_prompt, preset] {
         repo.generate_commit_message_with_options(
             cfg.clone(),
             "k".into(),
@@ -506,13 +508,22 @@ fn commit_prompt_overrides_style_and_blank_preserves_defaults() {
     let requests = requests.lock().unwrap();
     let original = &requests[0].body["messages"];
     assert_eq!(&requests[1].body["messages"], original);
-    let custom = &requests[2];
+    assert_eq!(&requests[2].body["messages"], original);
+    assert!(default_prompt.contains("{language}"));
+    assert_eq!(
+        original[0]["content"],
+        default_prompt.replace("{language}", "English")
+    );
+    let custom = &requests[3];
     assert!(custom.headers.starts_with("post /chat/completions "));
     assert!(custom.headers.contains("authorization: bearer k"));
     assert_eq!(custom.body["model"], "deepseek-flash");
     let messages = &custom.body["messages"];
     assert_eq!(messages[0]["role"], "system");
-    assert!(messages[0]["content"].as_str().unwrap().ends_with(preset));
+    assert_eq!(
+        messages[0]["content"],
+        "遵循 Conventional Commits。\n使用 English 写标题。"
+    );
     assert_eq!(messages[1], original[1]);
     assert!(
         !messages[1]["content"]

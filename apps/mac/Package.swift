@@ -34,5 +34,6 @@ let package = Package(
             path: "Sources/GitDeck",
             resources: [.process("Resources")]
         ),
+        .testTarget(name: "GitDeckTests", dependencies: ["GitDeck", "GitDeckCore"]),
     ]
 )

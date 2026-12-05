@@ -32,8 +32,8 @@ pub use ai::{
     AiCliConfig, AiModelInfo, AiProviderConfig, AiProviderKind, AiTask, CommitMessageOptions,
     DetectedAiCli, ReviewEvent, ReviewFinding, ReviewListener, ReviewOptions, ReviewResult,
     ReviewScope, ReviewSeverity, ReviewSuggestion, apply_review_suggestion, default_ai_base_url,
-    default_ai_cli_write_permission, default_ai_max_tokens, default_sensitive_patterns,
-    detect_ai_clis, is_sensitive_path, list_ai_models, resolve_ai_cli,
+    default_ai_cli_write_permission, default_ai_max_tokens, default_commit_message_prompt,
+    default_sensitive_patterns, detect_ai_clis, is_sensitive_path, list_ai_models, resolve_ai_cli,
     should_autofill_ai_max_tokens, test_ai_connection,
 };
 pub use blame::{BlameCommit, BlameResult, FileRevision};
