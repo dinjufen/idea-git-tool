@@ -942,13 +942,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anthropic (Claude)"
+            "value": "Anthropic-compatible"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anthropic（Claude）"
+            "value": "Anthropic 兼容"
           }
         }
       }
@@ -1191,6 +1191,40 @@
         }
       }
     },
+    "ai.settings.commitPrompt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit message prompt"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提交信息预设提示词"
+          }
+        }
+      }
+    },
+    "ai.settings.commitPrompt.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit the instructions used to generate commit messages. {language} uses the review language. Clear the field to restore the default."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可编辑生成提交信息时使用的完整提示词。{language} 会替换为评审语言。清空可恢复默认提示词。"
+          }
+        }
+      }
+    },
     "ai.settings.deleteKey": {
       "extractionState": "manual",
       "localizations": {
@@ -1242,6 +1276,23 @@
         }
       }
     },
+    "ai.settings.key.deleteFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not remove the API key from the Keychain."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法从钥匙串移除 API Key。"
+          }
+        }
+      }
+    },
     "ai.settings.key.placeholder": {
       "extractionState": "manual",
       "localizations": {
@@ -1255,6 +1306,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "粘贴 API Key"
+          }
+        }
+      }
+    },
+    "ai.settings.key.required": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an API key or allow access to the saved key in Keychain."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入 API Key，或允许访问钥匙串中已保存的密钥。"
           }
         }
       }
@@ -1350,13 +1418,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "e.g. deepseek-chat, qwen-max, llama3.1"
+            "value": "e.g. deepseek-flash, qwen-max, llama3.1"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "例如 deepseek-chat、qwen-max、llama3.1"
+            "value": "例如 deepseek-flash、qwen-max、llama3.1"
           }
         }
       }
@@ -1418,13 +1486,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The API key is stored in the macOS Keychain. Code is only sent after you allow it for each project; local models are exempt. Claude requests use Anthropic's automatic fallback model when the primary model declines a request."
+            "value": "The API key is stored in the macOS Keychain. Code is only sent after you allow it for each project; local models are exempt. Requests to the official Anthropic API use its automatic fallback when the primary model declines."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "API Key 保存在 macOS 钥匙串中。每个项目需要你确认后才会发送代码，本地模型除外。Claude 请求在主模型拒绝时会使用 Anthropic 的自动回退模型。"
+            "value": "API Key 保存在 macOS 钥匙串中。每个项目需要你确认后才会发送代码，本地模型除外。直连 Anthropic 官方 API 时，主模型拒绝请求后会自动回退。"
           }
         }
       }
@@ -1435,13 +1503,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Provider:"
+            "value": "API protocol:"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "服务："
+            "value": "API 协议："
           }
         }
       }
@@ -1578,6 +1646,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "项目专属的评审规则：在仓库中添加 .gitdeck/ai-review.md。"
+          }
+        }
+      }
+    },
+    "ai.settings.switchProfile": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch configuration"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换配置"
           }
         }
       }

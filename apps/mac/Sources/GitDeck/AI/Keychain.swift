@@ -57,16 +57,17 @@ enum Keychain {
     static func probeContains(_ account: String) -> Bool {
         if let cached = cachedContains(account) { return cached }
         let present = probe(account, dataProtection: true) || probe(account, dataProtection: false)
-        synced {
+        return synced {
+            // 探测期间用户可能已经保存或删除了密钥，以较新的缓存为准。
+            if state.cache[account] != nil || state.knownPresent.contains(account) { return true }
+            if state.knownAbsent.contains(account) { return false }
             if present {
                 state.knownPresent.insert(account)
-                state.knownAbsent.remove(account)
             } else {
                 state.knownAbsent.insert(account)
-                state.knownPresent.remove(account)
             }
+            return present
         }
-        return present
     }
 
     /// 是否已保存该账号。有缓存时立即返回；否则会同步探测钥匙串（可能阻塞）。
@@ -115,23 +116,26 @@ enum Keychain {
             state.knownPresent.remove(account)
             state.cache.removeValue(forKey: account)
         }
-        let bases = [baseQuery(account, dataProtection: true), baseQuery(account, dataProtection: false)]
         guard let value, !value.isEmpty else {
-            var ok = false
-            for base in bases {
-                let status = SecItemDelete(base as CFDictionary)
-                if status == errSecSuccess || status == errSecItemNotFound { ok = true }
-            }
-            if ok { synced { state.knownAbsent.insert(account) } }
-            return ok
-        }
-        if add(account, value, dataProtection: true) {
-            remember(account, value)
-            // 清理旧的 login 钥匙串条目，避免下次又走 ACL 授权框。
-            _ = SecItemDelete(baseQuery(account, dataProtection: false) as CFDictionary)
+            let modern = SecItemDelete(baseQuery(account, dataProtection: true) as CFDictionary)
+            guard modern == errSecSuccess || modern == errSecItemNotFound || modern == errSecMissingEntitlement else { return false }
+            let legacy = SecItemDelete(baseQuery(account, dataProtection: false) as CFDictionary)
+            guard legacy == errSecSuccess || legacy == errSecItemNotFound else { return false }
+            synced { state.knownAbsent.insert(account) }
             return true
         }
-        return false
+        switch add(account, value, dataProtection: true) {
+        case errSecSuccess:
+            // 清理旧的 login 钥匙串条目，避免下次又走 ACL 授权框。
+            _ = SecItemDelete(baseQuery(account, dataProtection: false) as CFDictionary)
+        case errSecMissingEntitlement:
+            // 本地 ad-hoc 构建没有数据保护钥匙串的访问组，使用 macOS 登录钥匙串。
+            guard add(account, value, dataProtection: false) == errSecSuccess else { return false }
+        default:
+            return false
+        }
+        remember(account, value)
+        return true
     }
 
     // MARK: - Private
@@ -181,14 +185,13 @@ enum Keychain {
     }
 
     @discardableResult
-    private static func add(_ account: String, _ value: String, dataProtection: Bool) -> Bool {
+    private static func add(_ account: String, _ value: String, dataProtection: Bool) -> OSStatus {
         let data = Data(value.utf8)
         var query = baseQuery(account, dataProtection: dataProtection)
         let update = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        if update == errSecSuccess { return true }
-        guard update == errSecItemNotFound else { return false }
+        guard update == errSecItemNotFound else { return update }
         query[kSecValueData as String] = data
-        query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
-        return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
+        if dataProtection { query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked }
+        return SecItemAdd(query as CFDictionary, nil)
     }
 }
