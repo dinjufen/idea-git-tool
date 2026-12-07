@@ -1049,26 +1049,18 @@ final class CommitToolWindow: NSView, NSOutlineViewDataSource, NSOutlineViewDele
     @objc private func checkboxToggled(_ sender: NSButton) {
         let row = outline.row(for: sender)
         guard row >= 0 else { return }
-        let on = sender.state == .on
         switch outline.item(atRow: row) {
         case let group as Group:
-            for file in group.files {
-                if on { included.insert(file.key) } else { included.remove(file.key) }
-            }
+            toggleFiles(group.files)
         case let repository as RepositoryGroup:
-            for file in repository.files {
-                if on { included.insert(file.key) } else { included.remove(file.key) }
-            }
+            toggleFiles(repository.files)
         case let item as FileItem:
             let key = item.entry.key
             if lineSelections?.isPartial(key) == true, included.contains(key) {
                 // 半选的文件再次点击：改为提交整个文件。
                 lineSelections?.remove([key])
-                included.insert(key)
-            } else if on || sender.state == .mixed {
-                included.insert(key)
             } else {
-                included.remove(key)
+                toggleFiles([item.entry])
             }
         default:
             break
@@ -1076,6 +1068,16 @@ final class CommitToolWindow: NSView, NSOutlineViewDataSource, NSOutlineViewDele
         outline.reloadData()
         applyChangelistComment()
         updateCommitButtons()
+    }
+
+    private func toggleFiles(_ files: [Entry]) {
+        // 三态复选框会循环到半选；用点击前的文件集合决定本次全选还是取消。
+        let keys = files.map(\.key)
+        if included.isSuperset(of: keys) {
+            included.subtract(keys)
+        } else {
+            included.formUnion(keys)
+        }
     }
 
     // MARK: - NSOutlineViewDataSource

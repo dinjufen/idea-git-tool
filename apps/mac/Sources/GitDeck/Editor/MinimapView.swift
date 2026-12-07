@@ -258,7 +258,7 @@ final class MinimapView: NSView {
         rebuildTask = Task.detached(priority: .userInitiated) { [weak self] in
             let built = Content.build(text: text, spans: spans, changes: changes, highlights: highlights, colors: colors, includeText: includeText)
             guard !Task.isCancelled else { return }
-            await MainActor.run {
+            await MainActor.run { [weak self] in
                 guard let self, self.generation == expected else { return }
                 self.content = built
                 self.cache = nil

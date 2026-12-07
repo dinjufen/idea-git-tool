@@ -30,6 +30,10 @@
 | AI | 评审本地更改 / 已有提交 / 分支差异，AI 生成提交信息；支持 Anthropic 与 OpenAI 兼容接口（含本地 Ollama / LM Studio），也可将本机已安装且可调用的 Agent CLI（Claude Code、Codex、Grok、Pi、Gemini CLI、GitHub Copilot、Oh My Pi、Antigravity、Hermes、Cursor Agent、Kiro、Qwen Code）作为评审后端（需先登录）；设置中可查询模型列表并自动填充默认 max tokens；只读 Agent，默认排除敏感文件 |
 | 其他 | 简体中文 / 英文界面（术语对齐 IDEA 官方中文语言包）、浅色 / 深色主题 |
 
+在 macOS 的「设置 → AI 评审」中，选择 HTTP API 并填写 DeepSeek API Key 和模型名（如 `deepseek-flash`）。使用「OpenAI 兼容」时，Base URL 填 `https://api.deepseek.com`。使用「Anthropic 兼容」时填 `https://api.deepseek.com/anthropic`。
+
+「提交信息预设提示词」会显示当前使用的完整模板，可直接编辑。模板中的 `{language}` 会替换为所选评审语言，清空可恢复内置模板。
+
 ## 截图
 
 以下截图来自 Windows 版。

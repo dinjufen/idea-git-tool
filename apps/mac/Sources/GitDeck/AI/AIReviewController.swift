@@ -435,13 +435,15 @@ final class AIReviewController {
         let task = AiTask()
         messageTask = task
         let repository = model.repository
-        let language = AISettings.language.promptName
-        let patterns = AISettings.sensitivePatterns
+        let options = CommitMessageOptions(
+            language: AISettings.language.promptName,
+            sensitivePatterns: AISettings.sensitivePatterns,
+            presetPrompt: AISettings.commitMessagePrompt
+        )
         let result = await Task.detached {
             Result {
-                try repository.generateCommitMessage(
-                    config: config, apiKey: apiKey, paths: paths, language: language,
-                    sensitivePatterns: patterns, task: task
+                try repository.generateCommitMessageWithOptions(
+                    config: config, apiKey: apiKey, paths: paths, options: options, task: task
                 )
             }
         }.value
