@@ -167,9 +167,14 @@ extension TextLayoutManager {
     /// - Parameter offset: The offset to create the rect for.
     /// - Returns: The found rect for the given offset.
     public func rectForOffset(_ offset: Int) -> CGRect? {
+        // Line layout can temporarily lag behind text storage after an edit.
+        // Never use a stale selection offset to index the current string.
+        guard let textStorage, offset >= 0, offset <= textStorage.length,
+              offset <= lineStorage.length else { return nil }
         guard offset < lineStorage.length else {
-            return rectForEndOffset()
+            return offset == textStorage.length ? rectForEndOffset() : nil
         }
+        guard offset < textStorage.length else { return nil }
         guard let linePosition = determineVisiblePosition(for: lineStorage.getLine(atOffset: offset))?.position else {
             return nil
         }
@@ -181,13 +186,7 @@ extension TextLayoutManager {
 
         // Get the *real* length of the character at the offset. If this is a surrogate pair it'll return the correct
         // length of the character at the offset.
-        let realRange = if textStorage?.length == 0 {
-            NSRange(location: offset, length: 0)
-        } else if let string = textStorage?.string as? NSString {
-            string.rangeOfComposedCharacterSequence(at: offset)
-        } else {
-            NSRange(location: offset, length: 0)
-        }
+        let realRange = (textStorage.string as NSString).rangeOfComposedCharacterSequence(at: offset)
 
         let minXPos = characterXPosition(
             in: fragmentPosition.data,

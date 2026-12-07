@@ -1,7 +1,7 @@
 // swift-tools-version: 5.9
 // 上游 CodeEditTextView 0.12.1（MIT，commit d7ac3f11f22ec2e820187acce8f3a3fb7aa8ddec）的 vendored 副本。
-// 与上游的唯一差异：去掉 SwiftLint 构建插件与测试 target（插件在部分 Xcode 版本上崩溃，且构建时会下载二进制）。
-// 源码未做修改；升级时整体替换 Sources/ 并更新本注释中的版本。
+// 本地差异：去掉 SwiftLint 构建插件与测试 target，并在文本布局中防止过期偏移越界。
+// 升级时需重新检查并移植该修复。
 
 import PackageDescription
 

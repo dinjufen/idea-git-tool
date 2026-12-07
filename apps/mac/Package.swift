@@ -34,6 +34,6 @@ let package = Package(
             path: "Sources/GitDeck",
             resources: [.process("Resources")]
         ),
-        .testTarget(name: "GitDeckTests", dependencies: ["GitDeck", "GitDeckCore"]),
+        .testTarget(name: "GitDeckTests", dependencies: ["GitDeck", "GitDeckCore", .product(name: "CodeEditTextView", package: "CodeEditTextView")]),
     ]
 )
