@@ -280,7 +280,7 @@ private final class InlineBlameLabel: NSTextField {
 }
 
 /// 弹窗内容：作者与邮箱、相对时间与完整时间、提交说明（过长时滚动），以及修订号与操作（在 Git 日志中显示、复制修订号）。
-private final class InlineBlamePopoverView: NSView {
+final class InlineBlamePopoverView: NSView {
     private static let maxMessageHeight: CGFloat = 360
     private static let width: CGFloat = 460
 
@@ -308,7 +308,7 @@ private final class InlineBlamePopoverView: NSView {
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
-            widthAnchor.constraint(lessThanOrEqualToConstant: Self.width),
+            widthAnchor.constraint(equalToConstant: Self.width),
         ])
 
         guard let commit, !commit.isUncommitted else {
@@ -316,6 +316,7 @@ private final class InlineBlamePopoverView: NSView {
             let detail = NSTextField(wrappingLabelWithString: tr("blame.inline.uncommitted.detail"))
             detail.textColor = Theme.secondaryText
             stack.addArrangedSubview(detail)
+            detail.widthAnchor.constraint(equalToConstant: Self.width - 28).isActive = true
             return
         }
         commitHash = commit.hash
